@@ -21,6 +21,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +57,7 @@ import com.dronedirector.vertexapro.ui.isOverlay
 import com.dronedirector.vertexapro.ui.paletteFor
 import com.dronedirector.vertexapro.update.Release
 import com.dronedirector.vertexapro.update.UpdateManager
+import com.dronedirector.vertexapro.update.StoreUpdate
 import com.dronedirector.vertexapro.viewer.SiblingResolver
 import com.dronedirector.vertexapro.viewer.ViewerController
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +75,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         incoming.value = viewUri(intent)
         setContent { VertexaApp(this, incoming) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Play: picks up an update that finished downloading while the app was in the background
+        if (StoreUpdate.ENABLED) StoreUpdate.check(this, manual = false)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -195,7 +205,18 @@ private fun VertexaApp(activity: MainActivity, incoming: MutableStateFlow<Uri?>)
     }
 
     // ---------------------------------------------------------------- updates
+    val storeState by StoreUpdate.state.collectAsState()
+    LaunchedEffect(storeState) {
+        if (!StoreUpdate.ENABLED) return@LaunchedEffect
+        when (val st = storeState) {
+            StoreUpdate.State.Checking -> updatePhase = UpdatePhase.Checking
+            StoreUpdate.State.UpToDate -> updatePhase = UpdatePhase.UpToDate
+            is StoreUpdate.State.Failed -> updatePhase = UpdatePhase.Failed(st.message)
+            else -> if (updatePhase == UpdatePhase.Checking) updatePhase = UpdatePhase.Idle
+        }
+    }
     fun checkUpdates(silent: Boolean) {
+        if (StoreUpdate.ENABLED) { StoreUpdate.check(activity, manual = !silent); return }
         if (!silent) updatePhase = UpdatePhase.Checking
         scope.launch {
             val r = runCatching { UpdateManager.check() }
@@ -345,6 +366,16 @@ private fun VertexaApp(activity: MainActivity, incoming: MutableStateFlow<Uri?>)
                 }
             }
 
+            // Google Play version: download bar, then "Restart to update"
+            val st = storeState
+            if (StoreUpdate.ENABLED && (st is StoreUpdate.State.Downloading || st is StoreUpdate.State.Ready)) {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+                ) {
+                    com.dronedirector.vertexapro.ui.PlayUpdateBar(st, palette) { StoreUpdate.complete(activity) }
+                }
+            }
             AnimatedVisibility(updatePhase.isOverlay(), enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
                 UpdateOverlay(
                     phase = updatePhase,

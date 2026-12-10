@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      UPDATES_TOKEN: ${{ secrets.UPDATES_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,21 +42,23 @@ jobs:
             echo "VERTEXA_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Build release APK
+      - name: Build direct APK and Google Play bundle
         env:
           VERTEXA_KS_PASS: ${{ secrets.VERTEXA_KS_PASS }}
           VERTEXA_KEY_ALIAS: ${{ secrets.VERTEXA_KEY_ALIAS }}
           VERTEXA_KEY_PASS: ${{ secrets.VERTEXA_KEY_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PbuildNumber=${{ github.run_number }} --no-daemon
+          ./gradlew assembleDirectRelease bundlePlayRelease -PbuildNumber=${{ github.run_number }} --no-daemon
 
       - name: Prepare release files
         id: prep
         run: |
           VERSION="1.0.${{ github.run_number }}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/release/app-release.apk "VertexaPro-ARM-$VERSION.apk"
+          # direct version (own updater) and Google Play version (.aab, Play in-app updates)
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk "VertexaPro-ARM-$VERSION.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "VertexaPro-GooglePlay-$VERSION.aab"
           awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2 > notes.md
           [ -s notes.md ] || echo "Vertexa Pro $VERSION" > notes.md
 
@@ -63,5 +67,38 @@ jobs:
           tag_name: v${{ steps.prep.outputs.version }}
           name: Vertexa Pro ${{ steps.prep.outputs.version }}
           body_path: notes.md
-          files: VertexaPro-ARM-${{ steps.prep.outputs.version }}.apk
+          files: |
+            VertexaPro-ARM-${{ steps.prep.outputs.version }}.apk
+            VertexaPro-GooglePlay-${{ steps.prep.outputs.version }}.aab
           make_latest: true
+
+      # The direct version's updater reads "Vertexa Pro/latest.json" in DroneDirector/Updates-for-Programs.
+      # Runs when the repository has an UPDATES_TOKEN secret (a token that can write to that repository).
+      - name: Publish to Updates-for-Programs
+        if: ${{ env.UPDATES_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+          VERSION: ${{ steps.prep.outputs.version }}
+        run: |
+          APK="VertexaPro-ARM-$VERSION.apk"
+          gh release create "vertexa-$VERSION" "$APK" -R DroneDirector/Updates-for-Programs --title "Vertexa Pro $VERSION" --notes-file notes.md
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/DroneDirector/Updates-for-Programs" upd
+          mkdir -p "upd/Vertexa Pro"
+          python3 - <<'PY'
+          import json, os, hashlib, datetime
+          v = os.environ["VERSION"]; apk = f"VertexaPro-ARM-{v}.apk"
+          data = open(apk, "rb").read()
+          info = {
+              "app": "Vertexa Pro", "version": v, "date": datetime.date.today().isoformat(),
+              "apk": f"https://github.com/DroneDirector/Updates-for-Programs/releases/download/vertexa-{v}/{apk}",
+              "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+              "notes": open("notes.md").read().strip(),
+          }
+          json.dump(info, open("upd/Vertexa Pro/latest.json", "w"), indent=2, ensure_ascii=False)
+          PY
+          cd upd
+          git config user.name "Pixel Norma"
+          git config user.email "official.pixelnorma@gmail.com"
+          git add "Vertexa Pro/latest.json"
+          git commit -m "Vertexa Pro $VERSION"
+          git push

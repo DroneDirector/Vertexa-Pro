@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -263,6 +264,30 @@ private fun WarpField(progress: Float, installing: Boolean, amount: Float, p: Pa
                 Brush.radialGradient(listOf(Color.White.copy(alpha = (1f - b) * 0.9f), p.accent.copy(alpha = (1f - b) * 0.4f), Color.Transparent), c, fr),
                 fr, c,
             )
+        }
+    }
+}
+
+/** Google Play version: Play's update downloading in the background, then "Restart to update". */
+@Composable
+fun PlayUpdateBar(state: com.dronedirector.vertexapro.update.StoreUpdate.State, p: Palette, onRestart: () -> Unit) {
+    val ready = state is com.dronedirector.vertexapro.update.StoreUpdate.State.Ready
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.widthIn(max = 520.dp).glass(p, androidx.compose.foundation.shape.RoundedCornerShape(22.dp), strong = true)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f)) {
+            Text(if (ready) "Update downloaded" else "Downloading update…", color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            if (!ready) {
+                val f = (state as? com.dronedirector.vertexapro.update.StoreUpdate.State.Downloading)?.fraction ?: 0f
+                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(6.dp))
+                androidx.compose.material3.LinearProgressIndicator({ f }, androidx.compose.ui.Modifier.fillMaxWidth(), color = p.accent, trackColor = p.border)
+            } else Text("Restart Vertexa Pro to use the new version.", color = p.muted, fontSize = 12.sp)
+        }
+        if (ready) {
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(12.dp))
+            GradientButton("Restart", null, p, onClick = onRestart)
         }
     }
 }

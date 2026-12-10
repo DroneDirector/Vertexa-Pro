@@ -24,9 +24,14 @@ data class Release(
     val size: Long,
 )
 
-/** Checks GitHub releases, downloads the APK and hands it to the system installer. */
+/**
+ * Direct (APK) version's own updater. The update info is "Vertexa Pro/latest.json" in the public
+ * repository DroneDirector/Updates-for-Programs, read through GitHub's API so a new version is found
+ * the moment it's published (no download-server cache). Downloads the APK and hands it to the installer.
+ */
 object UpdateManager {
     const val REPO = "DroneDirector/Vertexa-Pro"
+    private const val UPDATES_JSON = "https://api.github.com/repos/DroneDirector/Updates-for-Programs/contents/Vertexa%20Pro/latest.json?ref=main"
 
     /** Install result messages from [InstallReceiver] (null = none). */
     val installStatus = MutableStateFlow<String?>(null)
@@ -49,6 +54,33 @@ object UpdateManager {
 
     /** Returns the latest release if newer than the installed version, else null. Throws on network errors. */
     suspend fun check(): Release? = withContext(Dispatchers.IO) {
+        val conn = (URL(UPDATES_JSON).openConnection() as HttpURLConnection).apply {
+            setRequestProperty("Accept", "application/vnd.github.raw+json")
+            setRequestProperty("User-Agent", "VertexaPro/${currentVersion()}")
+            setRequestProperty("Cache-Control", "no-cache")
+            useCaches = false
+            connectTimeout = 10_000
+            readTimeout = 15_000
+        }
+        try {
+            when (conn.responseCode) {
+                in 200..299 -> {
+                    val o = JSONObject(conn.inputStream.bufferedReader().readText())
+                    val v = o.optString("version")
+                    val url = o.optString("apk")
+                    return@withContext if (v.isEmpty() || url.isEmpty() || !isNewer(v)) null
+                    else Release(v, o.optString("notes").trim(), url, o.optLong("size", -1))
+                }
+                404 -> {}  // not moved yet: fall back to this app's own releases below
+                else -> error("GitHub answered ${conn.responseCode}")
+            }
+        } finally {
+            conn.disconnect()
+        }
+        checkReleases()
+    }
+
+    private fun checkReleases(): Release? {
         val conn = (URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "VertexaPro/${currentVersion()}")
@@ -73,7 +105,7 @@ object UpdateManager {
                     }
                 }
             }
-            if (url.isEmpty() || !isNewer(tag)) null
+            return if (url.isEmpty() || !isNewer(tag)) null
             else Release(tag.removePrefix("v"), json.optString("body").trim(), url, size)
         } finally {
             conn.disconnect()

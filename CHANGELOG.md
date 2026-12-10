@@ -2,6 +2,11 @@
 
 ## Next
 
+- Every release now comes in two versions from the same code: the direct APK (with its own updater) and a Google Play version (.aab) that updates only through Google Play — a download bar, then "Restart to update"
+- Updates are now read from the public Updates-for-Programs repository through GitHub's API, so a new version is found the moment it's published
+
+## 1.0.23
+
 - ZIP downloads with very long file names inside (Meshy names files after the whole prompt) now unpack: long names are shortened and textures/materials are still found
 - Files in an archive without a model extension are recognised by their contents (OBJ, GLB, glTF, FBX, PLY); an archive inside an archive is opened too
 - If an archive really has no model, the report lists what it does contain

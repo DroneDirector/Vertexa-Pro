@@ -95,7 +95,7 @@ fun SettingsScreen(
                         UpdatePhase.UpToDate -> "You're on the latest version."
                         is UpdatePhase.Failed -> updatePhase.message
                         is UpdatePhase.Available -> "Version ${updatePhase.release.version} is available."
-                        else -> "Updates are installed right here in the app."
+                        else -> if (com.dronedirector.vertexapro.update.StoreUpdate.ENABLED) "Updates come from Google Play." else "Updates are installed right here in the app."
                     }
                     Text(status, color = p.muted, fontSize = 13.sp)
                     VSpace(14.dp)

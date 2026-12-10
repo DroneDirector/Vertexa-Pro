@@ -48,6 +48,15 @@ android {
         }
     }
 
+    // Two versions from the same code with every release:
+    //  direct = APK with the app's own updater (Updates-for-Programs)
+    //  play   = App Bundle for Google Play: own updater off, Google Play in-app updates on
+    flavorDimensions += "dist"
+    productFlavors {
+        create("direct") { dimension = "dist" }
+        create("play") { dimension = "dist" }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -92,4 +101,5 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    "playImplementation"("com.google.android.play:app-update-ktx:2.1.0")
 }
