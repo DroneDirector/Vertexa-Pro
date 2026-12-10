@@ -80,17 +80,18 @@ jobs:
           GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
           VERSION: ${{ steps.prep.outputs.version }}
         run: |
-          APK="VertexaPro-ARM-$VERSION.apk"
-          gh release create "vertexa-$VERSION" "$APK" -R DroneDirector/Updates-for-Programs --title "Vertexa Pro $VERSION" --notes-file notes.md
           git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/DroneDirector/Updates-for-Programs" upd
           mkdir -p "upd/Vertexa Pro"
+          rm -f "upd/Vertexa Pro/"VertexaPro-*.apk
+          cp "VertexaPro-ARM-$VERSION.apk" "upd/Vertexa Pro/VertexaPro-$VERSION.apk"
           python3 - <<'PY'
           import json, os, hashlib, datetime
-          v = os.environ["VERSION"]; apk = f"VertexaPro-ARM-{v}.apk"
+          v = os.environ["VERSION"]; apk = f"upd/Vertexa Pro/VertexaPro-{v}.apk"
           data = open(apk, "rb").read()
           info = {
               "app": "Vertexa Pro", "version": v, "date": datetime.date.today().isoformat(),
-              "apk": f"https://github.com/DroneDirector/Updates-for-Programs/releases/download/vertexa-{v}/{apk}",
+              "file": f"VertexaPro-{v}.apk",
+              "apk": f"https://raw.githubusercontent.com/DroneDirector/Updates-for-Programs/main/Vertexa%20Pro/VertexaPro-{v}.apk",
               "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
               "notes": open("notes.md").read().strip(),
           }
@@ -99,6 +100,6 @@ jobs:
           cd upd
           git config user.name "Pixel Norma"
           git config user.email "official.pixelnorma@gmail.com"
-          git add "Vertexa Pro/latest.json"
+          git add -A "Vertexa Pro"
           git commit -m "Vertexa Pro $VERSION"
           git push
